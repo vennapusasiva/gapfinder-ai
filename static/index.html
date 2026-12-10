@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GapFinder AI — Diagnostic Study Planner</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
+      --weak-bg: #fef2f2;
+      --weak-fg: #b91c1c;
+      --med-bg: #fffbeb;
+      --med-fg: #b45309;
+      --strong-bg: #f0fdf4;
+      --strong-fg: #15803d;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 14px 24px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .brand { font-weight: 700; font-size: 1.15rem; color: var(--primary); }
+    .container { max-width: 1180px; margin: 24px auto; padding: 0 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    h2, h3 { margin-top: 0; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    input, select, button {
+      padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.95rem;
+    }
+    button {
+      background: var(--primary); color: #fff; border: none; cursor: pointer; font-weight: 600;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.secondary:hover { background: #cbd5e1; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+    }
+    .tier-Weak { background: var(--weak-bg); color: var(--weak-fg); }
+    .tier-Medium { background: var(--med-bg); color: var(--med-fg); }
+    .tier-Strong { background: var(--strong-bg); color: var(--strong-fg); }
+    .citation {
+      font-size: 0.82rem; color: var(--muted); background: #f8fafc;
+      border-left: 3px solid var(--primary); padding: 8px 12px; margin-top: 8px; border-radius: 4px;
+    }
+    .hidden { display: none; }
+    .topic-node { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .subtopic-tag {
+      display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9;
+      padding: 4px 10px; border-radius: 6px; margin: 4px 6px 0 0; font-size: 0.88rem;
+    }
+    .bar-wrap { background: #e2e8f0; height: 10px; border-radius: 999px; overflow: hidden; margin: 6px 0; }
+    .bar-fill { height: 100%; background: var(--primary); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">GapFinder AI — Find What You Don’t Know</div>
+    <div id="userBar" class="row hidden">
+      <span id="userLabel" style="font-size:0.9rem;color:var(--muted)"></span>
+      <button class="secondary" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- LOGIN CARD -->
+    <div id="loginView" class="card" style="max-width:460px;margin:40px auto;">
+      <h2>Student Login</h2>
+      <p style="color:var(--muted);font-size:0.92rem;">
+        Sign in to view your diagnostic gap report, take grounded quizzes, and update your study plan.
+      </p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input id="emailInput" type="email" value="student@gapfinder.ai" placeholder="Email" />
+        <input id="passInput" type="password" value="demo123" placeholder="Password" />
+        <div class="row">
+          <button onclick="login()">Sign In</button>
+          <button type="button" class="secondary" onclick="fillDemo()">Fill Demo Credentials</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="appView" class="hidden">
+      <!-- Course & Upload -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>1. Upload Syllabus, Notes & Past Papers</h3>
+          <div class="row" style="margin-bottom:10px;">
+            <label>Course:</label>
+            <select id="courseSelect" onchange="loadWorkspace()"></select>
+            <input id="newCourseTitle" placeholder="New course name..." style="width:170px;" />
+            <button class="secondary" onclick="createNewCourse()">+ Course</button>
+          </div>
+          <div class="row">
+            <select id="docTypeSelect">
+              <option value="syllabus">Syllabus (Builds Topic Map)</option>
+              <option value="notes" selected>Textbook / Notes (RAG Chunks)</option>
+              <option value="past_paper">Past Paper (Exam Weights)</option>
+            </select>
+            <input id="fileInput" type="file" accept=".pdf,.txt,.md" />
+            <button onclick="uploadFile()">Upload & Index</button>
+          </div>
+          <div id="docList" style="margin-top:12px;font-size:0.88rem;color:var(--muted)"></div>
+        </div>
+
+        <div class="card">
+          <h3>2. Topic Map & Past-Paper Exam Weight</h3>
+          <div id="topicMapContainer"></div>
+        </div>
+      </div>
+
+      <!-- Gap Report (Primary Output) -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <h2 style="margin-bottom:4px;">3. Diagnostic Gap Report</h2>
+            <div style="font-size:0.88rem;color:var(--muted)">
+              Ranked by Priority Score = (100 − Mastery%) × Exam Weight. Weakest + highest-weight topics come first.
+            </div>
+          </div>
+          <div class="row">
+            <button onclick="startQuiz(false)">Take Full Diagnostic Quiz</button>
+            <button class="secondary" onclick="startQuiz(true)">Re-Test Weak & Medium</button>
+          </div>
+        </div>
+        <div id="gapReportList"></div>
+      </div>
+
+      <!-- Diagnostic Quiz Runner -->
+      <div id="quizCard" class="card hidden">
+        <h3>Diagnostic Quiz (Grounded in Your Uploaded Material)</h3>
+        <div id="quizQuestions"></div>
+        <div style="margin-top:14px;">
+          <button onclick="submitQuiz()">Submit Answers & Update Diagnosis</button>
+        </div>
+        <div id="quizFeedback" style="margin-top:14px;"></div>
+      </div>
+
+      <!-- Adaptive Revision Plan & Progress Dashboard -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>4. Adaptive Revision Plan</h3>
+          <div class="row" style="margin-bottom:12px;">
+            <label>Days:</label>
+            <input id="daysInput" type="number" value="5" min="1" max="60" style="width:70px;" />
+            <label>Hours/day:</label>
+            <input id="hoursInput" type="number" value="2" min="0.5" max="14" step="0.5" style="width:75px;" />
+            <button onclick="buildPlan()">Generate / Update Plan</button>
+          </div>
+          <div id="planContainer"></div>
+        </div>
+
+        <div class="card">
+          <h3>5. Progress Dashboard</h3>
+          <div id="progressContainer"></div>
+        </div>
+      </div>
+
+      <!-- Grounded Explain This Topic Helper -->
+      <div class="card">
+        <h3>6. “Explain This Topic” (Strictly From Uploaded Material)</h3>
+        <div class="row">
+          <input id="explainInput" placeholder="Ask about a topic or concept from your notes..." style="flex:1;min-width:240px;" />
+          <button onclick="askExplain()">Explain From Material</button>
+        </div>
+        <div id="explainResult" style="margin-top:12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = "";
+    let state = {
+      user: null,
+      courseId: null,
+      workspace: null,
+      activeQuiz: null,
+    };
+
+    function fillDemo() {
+      document.getElementById("emailInput").value = "student@gapfinder.ai";
+      document.getElementById("passInput").value = "demo123";
+    }
+
+    async function login() {
+      const email = document.getElementById("emailInput").value;
+      const password = document.getElementById("passInput").value;
+      const res = await fetch(`${API}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) return alert("Login failed");
+      const data = await res.json();
+      state.user = data.user;
+
+      const sel = document.getElementById("courseSelect");
+      sel.innerHTML = data.courses.map(c => `<option value="${c.id}">${c.title}</option>`).join("");
+      state.courseId = data.courses[0]?.id || null;
+
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("userBar").classList.remove("hidden");
+      document.getElementById("userLabel").textContent = `${data.user.name} (${data.user.email})`;
+
+      await loadWorkspace();
+    }
+
+    function logout() {
+      location.reload();
+    }
+
+    async function createNewCourse() {
+      const title = document.getElementById("newCourseTitle").value.trim();
+      if (!title) return;
+      const fd = new FormData();
+      fd.append("user_id", state.user.id);
+      fd.append("course_title", title);
+      fd.append("doc_type", "notes");
+      fd.append("file", new File([`Course overview for ${title}`], "overview.txt", { type: "text/plain" }));
+      const res = await fetch(`${API}/api/materials/upload`, { method: "POST", body: fd });
+      const data = await res.json();
+      const sel = document.getElementById("courseSelect");
+      const opt = document.createElement("option");
+      opt.value = data.course_id;
+      opt.textContent = title;
+      sel.appendChild(opt);
+      sel.value = data.course_id;
+      state.courseId = data.course_id;
+      document.getElementById("newCourseTitle").value = "";
+      await loadWorkspace();
+    }
+
+    async function loadWorkspace() {
+      state.courseId = document.getElementById("courseSelect").value;
+      if (!state.courseId) return;
+      const res = await fetch(`${API}/api/workspace/${state.user.id}/${state.courseId}`);
+      state.workspace = await res.json();
+      renderWorkspace();
+    }
+
+    async function uploadFile() {
+      const fileEl = document.getElementById("fileInput");
+      if (!fileEl.files.length) return alert("Choose a PDF or text file first.");
+      const fd = new FormData();
+      fd.append("user_id", state.user.id);
+      fd.append("course_id", state.courseId);
+      fd.append("doc_type", document.getElementById("docTypeSelect").value);
+      fd.append("file", fileEl.files[0]);
+
+      const res = await fetch(`${API}/api/materials/upload`, { method: "POST", body: fd });
+      if (!res.ok) {
+        const err = await res.json();
+        return alert(err.detail || "Upload failed");
+      }
+      fileEl.value = "";
+      await loadWorkspace();
+    }
+
+    function renderWorkspace() {
+      const ws = state.workspace;
+
+      // Docs
+      document.getElementById("docList").innerHTML = ws.documents.length
+        ? "Indexed files: " + ws.documents.map(d => `<strong>${d.filename}</strong> (${d.doc_type}, ${d.chunk_count} chunks)`).join(" • ")
+        : "No files uploaded yet.";
+
+      // Topic Map
+      const weights = ws.course.exam_weights || {};
+      const tmHtml = (ws.course.topics || []).map(t => `
+        <div class="topic-node">
+          <strong>${t.id}: ${t.title}</strong>
+          <div>
+            ${(t.subtopics || []).map(st => `
+              <span class="subtopic-tag">
+                ${st.id} ${st.title}
+                <span class="badge tier-Medium">Exam wt: ${weights[st.id] ?? 1}</span>
+              </span>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+      document.getElementById("topicMapContainer").innerHTML = tmHtml || "<p style='color:var(--muted)'>Upload a syllabus PDF/TXT to build the topic map.</p>";
+
+      // Gap Report
+      const items = ws.gap_report?.items || [];
+      document.getElementById("gapReportList").innerHTML = items.length
+        ? items.map(it => `
+          <div class="topic-node">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <span class="badge tier-${it.tier}">${it.tier}</span>
+                <strong style="margin-left:8px;">${it.subtopic_title}</strong>
+                <span style="color:var(--muted);font-size:0.88rem;">(${it.topic_title})</span>
+              </div>
+              <div style="font-size:0.88rem;font-weight:600;">
+                Mastery: ${it.mastery_pct}% • Priority: ${it.priority_score}
+              </div>
+            </div>
+            <div class="bar-wrap"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, it.mastery_pct))}%"></div></div>
+            <div style="font-size:0.9rem;margin-top:4px;">${it.diagnosis_reason}</div>
+            <div class="row" style="margin-top:8px;">
+              <button class="secondary" onclick="quickExplain('${it.subtopic_title.replace(/'/g, "\\'")}')">Explain This Topic</button>
+              <button class="secondary" onclick="startQuizWithSubtopic('${it.subtopic_id}')">Practice This Gap</button>
+            </div>
+          </div>
+        `).join("")
+        : "<p style='color:var(--muted)'>Upload material and take a diagnostic quiz to generate your Gap Report.</p>";
+
+      // Plan
+      const plan = ws.revision_plan;
+      document.getElementById("planContainer").innerHTML = plan
+        ? `<p style="font-size:0.9rem;color:var(--muted)">${plan.strategy_summary} (${plan.total_minutes_planned} mins total)</p>` +
+          plan.tasks.map(tk => `
+            <div class="topic-node">
+              <strong>Day ${tk.day}: ${tk.subtopic_title}</strong>
+              <span class="badge tier-${tk.status_tier}" style="margin-left:6px;">${tk.status_tier}</span>
+              <span style="font-size:0.85rem;color:var(--muted);margin-left:6px;">${tk.minutes} mins</span>
+              <ul style="margin:6px 0 0 18px;font-size:0.88rem;">
+                ${(tk.action_steps || []).map(s => `<li>${s}</li>`).join("")}
+              </ul>
+            </div>
+          `).join("")
+        : "<p style='color:var(--muted)'>Set your available days and hours/day to generate a prioritized plan.</p>";
+
+      // Progress
+      const atts = ws.attempts || [];
+      document.getElementById("progressContainer").innerHTML = atts.length
+        ? atts.map((a, idx) => `
+          <div class="topic-node">
+            <strong>Attempt ${idx + 1}</strong> — Score: <strong>${a.score_pct}%</strong>
+            <div style="font-size:0.82rem;color:var(--muted)">${a.created_at}</div>
+          </div>
+        `).join("")
+        : "<p style='color:var(--muted)'>No quiz attempts recorded yet.</p>";
+    }
+
+    async function startQuiz(weakOnly) {
+      let focusIds = null;
+      if (weakOnly) {
+        focusIds = (state.workspace?.gap_report?.items || [])
+          .filter(i => i.tier === "Weak" || i.tier === "Medium")
+          .map(i => i.subtopic_id);
+      }
+      await fetchQuiz(focusIds);
+    }
+
+    async function startQuizWithSubtopic(subtopicId) {
+      await fetchQuiz([subtopicId]);
+    }
+
+    async function fetchQuiz(focusIds) {
+      const res = await fetch(`${API}/api/quiz/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: state.user.id,
+          course_id: state.courseId,
+          num_questions: 5,
+          focus_subtopic_ids: focusIds,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        return alert(err.detail || "Could not generate quiz");
+      }
+      state.activeQuiz = await res.json();
+      document.getElementById("quizFeedback").innerHTML = "";
+      document.getElementById("quizCard").classList.remove("hidden");
+
+      document.getElementById("quizQuestions").innerHTML = state.activeQuiz.questions.map((q, idx) => `
+        <div class="topic-node">
+          <div><strong>Q${idx + 1} [${q.subtopic_id}]:</strong> ${q.question}</div>
+          <div style="margin-top:8px;">
+            ${q.options.map((opt, oIdx) => `
+              <label style="display:block;margin:4px 0;cursor:pointer;">
+                <input type="radio" name="${q.question_id}" value="${oIdx}" /> ${opt}
+              </label>
+            `).join("")}
+          </div>
+          <div class="citation">
+            Citation: <strong>${q.citation.filename}</strong> (Page ${q.citation.page}) — “${q.citation.snippet}…”
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function submitQuiz() {
+      if (!state.activeQuiz) return;
+      const answers = state.activeQuiz.questions.map(q => {
+        const checked = document.querySelector(`input[name="${q.question_id}"]:checked`);
+        return {
+          question_id: q.question_id,
+          selected_option_index: checked ? Number(checked.value) : -1,
+        };
+      });
+
+      const res = await fetch(`${API}/api/quiz/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: state.user.id,
+          course_id: state.courseId,
+          quiz_id: state.activeQuiz.quiz_id,
+          answers,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById("quizFeedback").innerHTML = `
+        <div class="topic-node" style="background:#f8fafc;">
+          <strong>Quiz Score: ${data.score_pct}%</strong>
+          ${data.evaluations.map(e => `
+            <div style="margin-top:6px;font-size:0.9rem;">
+              ${e.is_correct ? "✅" : "❌"} <strong>${e.question_id}</strong>: ${e.feedback}
+            </div>
+          `).join("")}
+        </div>
+      `;
+      await loadWorkspace();
+    }
+
+    async function buildPlan() {
+      const days = Number(document.getElementById("daysInput").value || 5);
+      const hours_per_day = Number(document.getElementById("hoursInput").value || 2);
+      const res = await fetch(`${API}/api/plan/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: state.user.id,
+          course_id: state.courseId,
+          days,
+          hours_per_day,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        return alert(err.detail || "Could not generate plan");
+      }
+      await loadWorkspace();
+    }
+
+    function quickExplain(topic) {
+      document.getElementById("explainInput").value = `Explain ${topic} clearly for exam revision.`;
+      askExplain();
+    }
+
+    async function askExplain() {
+      const q = document.getElementById("explainInput").value.trim();
+      if (!q) return;
+      const res = await fetch(`${API}/api/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: state.user.id,
+          course_id: state.courseId,
+          topic_or_question: q,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById("explainResult").innerHTML = `
+        <div class="topic-node">
+          <div>${data.answer}</div>
+          ${(data.citations || []).map(c => `
+            <div class="citation">Source: <strong>${c.filename}</strong> (Page ${c.page}) — “${c.snippet}…”</div>
+          `).join("")}
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+@"
+.env
+.env.*
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+data/
+*.db
+*.sqlite3
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+"@ | Out-File -FilePath .gitignore -Encoding utf8
